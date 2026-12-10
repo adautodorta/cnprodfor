@@ -266,7 +266,7 @@ export default function ConfigureChecklist() {
                     <SelectContent>
                       <SelectItem value="p1">Atividades P1</SelectItem>
                       <SelectItem value="stage">Atividades de Stage</SelectItem>
-                      <SelectItem value="culto">Checklist do culto</SelectItem>
+                      <SelectItem value="culto">Programação do culto</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -367,10 +367,10 @@ export default function ConfigureChecklist() {
         </AccordionItem>
 
         <AccordionItem value="item-3">
-          <AccordionTrigger>Checklist do culto</AccordionTrigger>
+          <AccordionTrigger>Programação do culto</AccordionTrigger>
           <AccordionContent>
             <Button onClick={handleSaveCulto} disabled={isSaving} className="w-full gap-2 mb-4">
-              <SaveAll size={16} /> Salvar Checklist do culto
+              <SaveAll size={16} /> Salvar Programação do culto
             </Button>
 
             <Dialog>

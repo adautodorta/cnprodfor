@@ -267,9 +267,9 @@ export default function Home() {
           </AccordionItem>
 
           <AccordionItem value="item-5">
-            <AccordionTrigger>Checklist do culto</AccordionTrigger>
+            <AccordionTrigger>Programação do culto</AccordionTrigger>
             <AccordionContent key={`culto-${resetKey}`}>
-              <div className="mt-2 flex flex-col text-sm text-start font-[family-name:var(--font-geist-mono)]">
+              <div className="mt-2 ml-1 flex flex-col border-l pl-4 text-sm text-start font-[family-name:var(--font-geist-mono)]">
                 <Accordion type="multiple" className="w-full">
                   {cultoSections.map((section) => (
                     <AccordionItem value={section.id} key={section.id}>
