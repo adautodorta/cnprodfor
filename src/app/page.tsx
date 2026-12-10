@@ -19,6 +19,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
+type ClearTarget = { prefix: string } | { keys: string[] };
+
 type CultoSection = {
   id: string;
   title: string;
@@ -30,7 +32,7 @@ export default function Home() {
   const [checkedTasks, setCheckedTasks] = useState<{ [key: string]: boolean }>({});
   const [resetKey, setResetKey] = useState(0);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [sectionToClean, setSectionToClean] = useState<'p1-' | 'stage-' | 'culto-' | null>(null);
+  const [clearTarget, setClearTarget] = useState<ClearTarget | null>(null);
   const [date, setDate] = useState<Date | undefined>(new Date())
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const router = useRouter();
@@ -111,29 +113,35 @@ export default function Home() {
     setShareDialogOpen(false);
   };
 
-  const handleClearChecklist = (prefix: 'p1-' | 'stage-' | 'culto-') => {
-    setSectionToClean(prefix);
+  const persistCheckedTasks = (tasks: { [key: string]: boolean }) => {
+    localStorage.setItem('checkedTasks', JSON.stringify({ tasks, date: new Date().toISOString() }));
+  };
+
+  const handleClearChecklist = (prefix: 'p1-' | 'stage-') => {
+    setClearTarget({ prefix });
+    setDialogOpen(true);
+  };
+
+  const handleClearCultoSection = (section: CultoSection) => {
+    setClearTarget({ keys: section.activities.map((task) => `culto-task-${task.id}`) });
     setDialogOpen(true);
   };
 
   const confirmClear = () => {
-    if (!sectionToClean) return;
+    if (!clearTarget) return;
+
+    const shouldClear = (key: string) =>
+      'prefix' in clearTarget ? key.startsWith(clearTarget.prefix) : clearTarget.keys.includes(key);
 
     const newCheckedTasks = Object.entries(checkedTasks).reduce((acc, [key, value]) => {
-      if (!key.startsWith(sectionToClean)) {
+      if (!shouldClear(key)) {
         acc[key] = value;
       }
       return acc;
     }, {} as { [key: string]: boolean });
 
     setCheckedTasks(newCheckedTasks);
-    
-    const dataToSave = {
-      tasks: newCheckedTasks,
-      date: new Date().toISOString()
-    };
-    
-    localStorage.setItem('checkedTasks', JSON.stringify(dataToSave));
+    persistCheckedTasks(newCheckedTasks);
     setResetKey(prev => prev + 1);
     setDialogOpen(false);
   };
@@ -167,15 +175,11 @@ export default function Home() {
   }, []);
 
   const handleCheckChange = (taskId: string, checked: boolean) => {
-    const newCheckedTasks = { ...checkedTasks, [taskId]: checked };
-    setCheckedTasks(newCheckedTasks);
-    
-    const dataToSave = {
-      tasks: newCheckedTasks,
-      date: new Date().toISOString()
-    };
-    
-    localStorage.setItem('checkedTasks', JSON.stringify(dataToSave));
+    setCheckedTasks((current) => {
+      const newCheckedTasks = { ...current, [taskId]: checked };
+      persistCheckedTasks(newCheckedTasks);
+      return newCheckedTasks;
+    });
   };
 
   return (
@@ -265,16 +269,7 @@ export default function Home() {
           <AccordionItem value="item-5">
             <AccordionTrigger>Checklist do culto</AccordionTrigger>
             <AccordionContent key={`culto-${resetKey}`}>
-              <div className="mt-2 flex flex-col text-sm text-start gap-4 font-[family-name:var(--font-geist-mono)]">
-                <Button
-                  variant="outline"
-                  className="w-full text-red-500 hover:text-red-600 hover:bg-red-50 gap-2"
-                  onClick={() => handleClearChecklist('culto-')}
-                >
-                  <Trash2 size={16} />
-                  Limpar checklist
-                </Button>
-
+              <div className="mt-2 flex flex-col text-sm text-start font-[family-name:var(--font-geist-mono)]">
                 <Accordion type="multiple" className="w-full">
                   {cultoSections.map((section) => (
                     <AccordionItem value={section.id} key={section.id}>
@@ -307,6 +302,17 @@ export default function Home() {
                             </div>
                           ))}
                         </div>
+
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="mt-5 w-full text-red-500 hover:text-red-600 hover:bg-red-50 gap-2"
+                          onClick={() => handleClearCultoSection(section)}
+                          disabled={section.activities.length === 0}
+                        >
+                          <Trash2 size={14} />
+                          Limpar seção
+                        </Button>
                       </AccordionContent>
                     </AccordionItem>
                   ))}
