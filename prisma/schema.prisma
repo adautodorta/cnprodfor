@@ -95,3 +95,23 @@ model StageActivity {
 
   @@map("stageActivity")
 }
+
+model CultoSection {
+  id String @id @default(cuid())
+  title String
+  duration String?
+  order Int
+  activities CultoActivity[]
+
+  @@map("cultoSection")
+}
+
+model CultoActivity {
+  id String @id @default(cuid())
+  name String
+  order Int
+  sectionId String
+  section CultoSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@map("cultoActivity")
+}

@@ -19,16 +19,24 @@ import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
+type CultoSection = {
+  id: string;
+  title: string;
+  duration: string | null;
+  activities: { id: string; name: string }[];
+};
+
 export default function Home() {
   const [checkedTasks, setCheckedTasks] = useState<{ [key: string]: boolean }>({});
   const [resetKey, setResetKey] = useState(0);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [sectionToClean, setSectionToClean] = useState<'p1-' | 'stage-' | null>(null);
+  const [sectionToClean, setSectionToClean] = useState<'p1-' | 'stage-' | 'culto-' | null>(null);
   const [date, setDate] = useState<Date | undefined>(new Date())
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const router = useRouter();
   const [p1Activities, setP1Activities] = useState<{ id: string; name: string }[]>([]);
   const [stageActivities, setStageActivities] = useState<{ id: string; name: string }[]>([]);
+  const [cultoSections, setCultoSections] = useState<CultoSection[]>([]);
 
   useEffect(() => {
     fetch("/api/p1-activities")
@@ -38,6 +46,10 @@ export default function Home() {
     fetch("/api/stage-activities")
       .then(res => res.json())
       .then(setStageActivities);
+
+    fetch("/api/culto-sections")
+      .then(res => res.json())
+      .then(setCultoSections);
   }, []);
 
   const [formData, setFormData] = useState({
@@ -99,7 +111,7 @@ export default function Home() {
     setShareDialogOpen(false);
   };
 
-  const handleClearChecklist = (prefix: 'p1-' | 'stage-') => {
+  const handleClearChecklist = (prefix: 'p1-' | 'stage-' | 'culto-') => {
     setSectionToClean(prefix);
     setDialogOpen(true);
   };
@@ -246,6 +258,59 @@ export default function Home() {
                     </label>
                   </div>
                 ))}
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+
+          <AccordionItem value="item-5">
+            <AccordionTrigger>Checklist do culto</AccordionTrigger>
+            <AccordionContent key={`culto-${resetKey}`}>
+              <div className="mt-2 flex flex-col text-sm text-start gap-4 font-[family-name:var(--font-geist-mono)]">
+                <Button
+                  variant="outline"
+                  className="w-full text-red-500 hover:text-red-600 hover:bg-red-50 gap-2"
+                  onClick={() => handleClearChecklist('culto-')}
+                >
+                  <Trash2 size={16} />
+                  Limpar checklist
+                </Button>
+
+                <Accordion type="multiple" className="w-full">
+                  {cultoSections.map((section) => (
+                    <AccordionItem value={section.id} key={section.id}>
+                      <AccordionTrigger>
+                        <span className="flex flex-col items-start gap-[2px] text-left">
+                          <span className="uppercase">{section.title}</span>
+                          {section.duration && (
+                            <span className="text-xs font-normal normal-case text-muted-foreground">
+                              {section.duration}
+                            </span>
+                          )}
+                        </span>
+                      </AccordionTrigger>
+                      <AccordionContent>
+                        <div className="mt-2 flex flex-col gap-[22px]">
+                          {section.activities.map((task) => (
+                            <div className="flex items-start space-x-2" key={task.id}>
+                              <Checkbox
+                                id={`culto-task-${task.id}`}
+                                checked={checkedTasks[`culto-task-${task.id}`]}
+                                onCheckedChange={(checked) => handleCheckChange(`culto-task-${task.id}`, checked as boolean)}
+                                className="mt-[3px] data-[state=checked]:bg-green-500 data-[state=checked]:border-green-500"
+                              />
+                              <label
+                                htmlFor={`culto-task-${task.id}`}
+                                className="text-sm font-medium leading-[19px] peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                              >
+                                {task.name}
+                              </label>
+                            </div>
+                          ))}
+                        </div>
+                      </AccordionContent>
+                    </AccordionItem>
+                  ))}
+                </Accordion>
               </div>
             </AccordionContent>
           </AccordionItem>

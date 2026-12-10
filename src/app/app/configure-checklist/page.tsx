@@ -5,7 +5,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Button } from "@/components/ui/button";
 import { SortableList } from "../_components/sortable-list";
 import { ActivityItem } from "../_components/activity-item";
-import { SaveAll } from "lucide-react";
+import { ChevronDown, ChevronUp, SaveAll, Trash2 } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -14,18 +14,31 @@ import { ActivityItemSkeleton } from "../_components/activity-item-skeleton";
 import { ChecklistEmptyState } from "../_components/checklist-empty-state";
 
 type Activity = { id: string; name: string };
+type CultoSection = {
+  id: string;
+  title: string;
+  duration: string | null;
+  activities: Activity[];
+};
+type TargetList = 'p1' | 'stage' | 'culto';
 
 export default function ConfigureChecklist() {
   const [p1Activities, setP1Activities] = useState<Activity[]>([]);
   const [stageActivities, setStageActivities] = useState<Activity[]>([]);
+  const [cultoSections, setCultoSections] = useState<CultoSection[]>([]);
 
   const [deletedP1Ids, setDeletedP1Ids] = useState<string[]>([]);
   const [deletedStageIds, setDeletedStageIds] = useState<string[]>([]);
+  const [deletedCultoSectionIds, setDeletedCultoSectionIds] = useState<string[]>([]);
+  const [deletedCultoActivityIds, setDeletedCultoActivityIds] = useState<string[]>([]);
 
   const [loading, setLoading] = useState(true);
 
   const [newTaskName, setNewTaskName] = useState("");
-  const [targetList, setTargetList] = useState<'p1' | 'stage'>('p1');
+  const [targetList, setTargetList] = useState<TargetList>('p1');
+  const [newTaskSectionId, setNewTaskSectionId] = useState("");
+  const [newSectionTitle, setNewSectionTitle] = useState("");
+  const [newSectionDuration, setNewSectionDuration] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -33,10 +46,12 @@ export default function ConfigureChecklist() {
     Promise.all([
       fetch("/api/p1-activities").then((res) => res.json()),
       fetch("/api/stage-activities").then((res) => res.json()),
+      fetch("/api/culto-sections").then((res) => res.json()),
     ])
-      .then(([p1Data, stageData]) => {
+      .then(([p1Data, stageData, cultoData]) => {
         setP1Activities(p1Data);
         setStageActivities(stageData);
+        setCultoSections(cultoData);
       })
       .catch(error => console.error("Falha ao carregar checklists:", error))
       .finally(() => setLoading(false));
@@ -50,6 +65,39 @@ export default function ConfigureChecklist() {
       setStageActivities((items) => items.filter((i) => i.id !== id));
       setDeletedStageIds((ids) => [...ids, id]);
     }
+  }
+
+  function handleDeleteCultoActivity(sectionId: string, activityId: string) {
+    setCultoSections((sections) =>
+      sections.map((section) =>
+        section.id === sectionId
+          ? { ...section, activities: section.activities.filter((a) => a.id !== activityId) }
+          : section
+      )
+    );
+    setDeletedCultoActivityIds((ids) => [...ids, activityId]);
+  }
+
+  function handleDeleteCultoSection(sectionId: string) {
+    setCultoSections((sections) => sections.filter((s) => s.id !== sectionId));
+    setDeletedCultoSectionIds((ids) => [...ids, sectionId]);
+  }
+
+  function handleMoveCultoSection(index: number, direction: -1 | 1) {
+    setCultoSections((sections) => {
+      const target = index + direction;
+      if (target < 0 || target >= sections.length) return sections;
+
+      const reordered = [...sections];
+      [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+      return reordered;
+    });
+  }
+
+  function setSectionActivities(sectionId: string, activities: Activity[]) {
+    setCultoSections((sections) =>
+      sections.map((section) => (section.id === sectionId ? { ...section, activities } : section))
+    );
   }
 
   async function handleSave(type: 'p1' | 'stage') {
@@ -70,17 +118,72 @@ export default function ConfigureChecklist() {
 
     if (isP1) setDeletedP1Ids([]);
     else setDeletedStageIds([]);
-    
+
+    setIsSaving(false);
+  }
+
+  async function handleSaveCulto() {
+    setIsSaving(true);
+
+    await fetch("/api/culto-sections", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        order: cultoSections.map((section, idx) => ({ id: section.id, order: idx })),
+        delete: deletedCultoSectionIds,
+      }),
+    });
+
+    await fetch("/api/culto-activities", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        order: cultoSections.flatMap((section) =>
+          section.activities.map((activity, idx) => ({ id: activity.id, order: idx }))
+        ),
+        delete: deletedCultoActivityIds,
+      }),
+    });
+
+    setDeletedCultoSectionIds([]);
+    setDeletedCultoActivityIds([]);
     setIsSaving(false);
   }
 
   async function handleAddTask(e: React.FormEvent) {
     e.preventDefault();
     if (!newTaskName.trim()) return;
+    if (targetList === 'culto' && !newTaskSectionId) return;
 
     setIsSaving(true);
+
+    if (targetList === 'culto') {
+      const response = await fetch("/api/culto-activities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newTaskName, sectionId: newTaskSectionId }),
+      });
+
+      if (response.ok) {
+        const newActivity: Activity = await response.json();
+        setCultoSections((sections) =>
+          sections.map((section) =>
+            section.id === newTaskSectionId
+              ? { ...section, activities: [...section.activities, newActivity] }
+              : section
+          )
+        );
+        setNewTaskName("");
+      } else {
+        console.error("Falha ao criar tarefa do culto");
+      }
+
+      setIsSaving(false);
+      return;
+    }
+
     const endpoint = targetList === 'p1' ? "/api/p1-activities" : "/api/stage-activities";
-    
+
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -97,6 +200,30 @@ export default function ConfigureChecklist() {
         setNewTaskName("");
     } else {
         console.error("Falha ao criar tarefa");
+    }
+
+    setIsSaving(false);
+  }
+
+  async function handleAddSection(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newSectionTitle.trim()) return;
+
+    setIsSaving(true);
+
+    const response = await fetch("/api/culto-sections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: newSectionTitle, duration: newSectionDuration }),
+    });
+
+    if (response.ok) {
+      const newSection: CultoSection = await response.json();
+      setCultoSections((sections) => [...sections, { ...newSection, activities: [] }]);
+      setNewSectionTitle("");
+      setNewSectionDuration("");
+    } else {
+      console.error("Falha ao criar seção do culto");
     }
 
     setIsSaving(false);
@@ -132,16 +259,36 @@ export default function ConfigureChecklist() {
                   <Label htmlFor="target-list" className="text-right">
                     Lista
                   </Label>
-                  <Select onValueChange={(value: 'p1' | 'stage') => setTargetList(value)} defaultValue="p1">
+                  <Select onValueChange={(value: TargetList) => setTargetList(value)} defaultValue="p1">
                     <SelectTrigger className="col-span-3">
                       <SelectValue placeholder="Selecione a lista" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="p1">Atividades P1</SelectItem>
                       <SelectItem value="stage">Atividades de Stage</SelectItem>
+                      <SelectItem value="culto">Checklist do culto</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
+                {targetList === 'culto' && (
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="task-section" className="text-right">
+                      Seção
+                    </Label>
+                    <Select onValueChange={(value) => setNewTaskSectionId(value)} value={newTaskSectionId}>
+                      <SelectTrigger className="col-span-3">
+                        <SelectValue placeholder="Selecione a seção" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {cultoSections.map((section) => (
+                          <SelectItem value={section.id} key={section.id}>
+                            {section.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
               <DialogFooter>
                 <DialogClose asChild>
@@ -218,7 +365,134 @@ export default function ConfigureChecklist() {
             )}
           </AccordionContent>
         </AccordionItem>
-        
+
+        <AccordionItem value="item-3">
+          <AccordionTrigger>Checklist do culto</AccordionTrigger>
+          <AccordionContent>
+            <Button onClick={handleSaveCulto} disabled={isSaving} className="w-full gap-2 mb-4">
+              <SaveAll size={16} /> Salvar Checklist do culto
+            </Button>
+
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="secondary" className="w-full mb-4">Criar seção</Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Adicionar Nova Seção</DialogTitle>
+                </DialogHeader>
+                <form onSubmit={handleAddSection}>
+                  <div className="grid gap-4 py-4">
+                    <div className="grid grid-cols-4 items-center gap-4">
+                      <Label htmlFor="section-title" className="text-right">
+                        Nome
+                      </Label>
+                      <Input
+                        id="section-title"
+                        value={newSectionTitle}
+                        onChange={(e) => setNewSectionTitle(e.target.value)}
+                        className="col-span-3"
+                      />
+                    </div>
+                    <div className="grid grid-cols-4 items-center gap-4">
+                      <Label htmlFor="section-duration" className="text-right">
+                        Duração
+                      </Label>
+                      <Input
+                        id="section-duration"
+                        value={newSectionDuration}
+                        onChange={(e) => setNewSectionDuration(e.target.value)}
+                        placeholder="Opcional. Ex: 20 min"
+                        className="col-span-3"
+                      />
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <DialogClose asChild>
+                      <Button type="submit" disabled={isSaving}>
+                        {isSaving ? "Salvando..." : "Salvar Seção"}
+                      </Button>
+                    </DialogClose>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+
+            {loading ? (
+              <div className="space-y-4">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <ActivityItemSkeleton key={i} />
+                ))}
+              </div>
+            ) : cultoSections.length === 0 ? (
+              <ChecklistEmptyState
+                title="Nenhuma seção do culto"
+                description="Comece criando uma seção e depois adicione as tarefas dela."
+              />
+            ) : (
+              <div className="space-y-6">
+                {cultoSections.map((section, index) => (
+                  <div key={section.id} className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-col">
+                        <span className="text-sm font-semibold uppercase">{section.title}</span>
+                        {section.duration && (
+                          <span className="text-xs text-muted-foreground">{section.duration}</span>
+                        )}
+                      </div>
+                      <div className="flex items-center">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Mover seção para cima"
+                          disabled={index === 0}
+                          onClick={() => handleMoveCultoSection(index, -1)}
+                        >
+                          <ChevronUp size={16} />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Mover seção para baixo"
+                          disabled={index === cultoSections.length - 1}
+                          onClick={() => handleMoveCultoSection(index, 1)}
+                        >
+                          <ChevronDown size={16} />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Excluir seção"
+                          onClick={() => handleDeleteCultoSection(section.id)}
+                        >
+                          <Trash2 size={16} className="text-red-500" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    {section.activities.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        Nenhuma tarefa nesta seção.
+                      </p>
+                    ) : (
+                      <SortableList
+                        items={section.activities}
+                        setItems={(activities) => setSectionActivities(section.id, activities)}
+                        renderItem={(activity) => (
+                          <ActivityItem
+                            name={activity.name}
+                            onDelete={() => handleDeleteCultoActivity(section.id, activity.id)}
+                          />
+                        )}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </AccordionContent>
+        </AccordionItem>
+
       </Accordion>
     </div>
   );
